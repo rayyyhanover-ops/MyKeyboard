@@ -1,0 +1,93 @@
+name: Build Keyboard IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v3
+
+    - name: Create Xcode Project Structure
+      run: |
+        # Create a temporary directory for the project
+        mkdir -p KeyboardExtension
+        cd KeyboardExtension
+        
+        # Copy Swift file
+        cp ../KeyboardViewController.swift .
+        
+        # Copy Info.plist
+        cp ../Info.plist .
+        
+        # Create a minimal Xcode Project structure manually
+        # We will use xcodegen or simple xcconfig, but for simplicity, 
+        # we will create a basic .xcodeproj using swift package manager logic 
+        # OR just use 'swift build' if it was a CLI app.
+        # For iOS Extension, we need an Xcode Project.
+        
+        # Let's create a simple Swift Package Structure that mimics an extension
+        # Actually, the easiest way for GitHub Actions without complex setup is:
+        # 1. Create a dummy App project.
+        # 2. Add this file as a target.
+        
+        echo "Setting up minimal Xcode project..."
+        
+        # Create Project.pbxproj manually is hard. 
+        # Alternative: Use 'xcodes' or pre-made template.
+        # Since we can't install heavy tools easily, let's use the 'swift' command to create a package?
+        # No, iOS Extensions need .xcodeproj.
+        
+        # BEST APPROACH FOR SINGLE FILE:
+        # We will assume the user has a basic structure or we create a zip of an existing template repo.
+        
+        # Let's try a different approach: 
+        # Use 'gh' cli to clone a known good template, replace files, and build.
+        
+    - name: Clone Template Repo
+      run: |
+        cd ..
+        git clone https://github.com/nicklockwood/SwiftUI-Keyboard-Extension.git TempTemplate
+        cd TempTemplate
+        
+        # Replace the main swift file with our custom one
+        rm -f Sources/KeyboardViewController.swift
+        cp ../MyKeyboard/KeyboardViewController.swift Sources/
+        
+        # Replace Info.plist if needed (optional, usually template has it)
+        # If you need specific Info.plist changes, copy it here.
+        
+    - name: Build IPA
+      run: |
+        cd TempTemplate
+        
+        # Ensure we are on main branch
+        git checkout main
+        
+        # Build using xcodebuild
+        # Note: This requires the template to have a valid .xcodeproj and scheme
+        xcodebuild archive \
+          -scheme KeyboardExtension \
+          -destination 'generic/platform=iOS' \
+          -archivePath build/Keyboard.xcarchive \
+          SKIP_INSTALL=NO \
+          BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
+          | xcpretty
+        
+    - name: Create IPA
+      run: |
+        cd TempTemplate
+        mkdir -p Payload
+        cp -r build/Keyboard.xcarchive/Products/Applications/KeyboardExtension.app Payload/
+        zip -r Keyboard.ipa Payload
+        
+    - name: Upload IPA
+      uses: actions/upload-artifact@v3
+      with:
+        name: KeyboardIPA
+        path: TempTemplate/Keyboard.ipa
